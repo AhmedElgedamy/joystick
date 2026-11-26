@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JOYSTICK — PlayStation Repair</title>
+<style>
+  :root {
+    --bg: #0b0e1a;
+    --panel: #12172b;
+    --line: #232c4d;
+    --blue: #3b7bff;
+    --red: #35e0ff;
+    --violet: #8a5cff;
+    --green: #49e6a4;
+    --text: #f2f5ff;
+    --muted: #9aa4c7;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Tahoma, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  /* ---------- layered backdrop ---------- */
+  .scene {
+    position: fixed;
+    inset: 0;
+    z-index: -3;
+    background:
+      linear-gradient(rgba(7,12,24,.30), rgba(7,12,24,.55)),
+      url("bg.jpg") center / cover no-repeat,
+      var(--bg);
+  }
+  .grid {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background-image:
+      linear-gradient(rgba(120,140,220,.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(120,140,220,.055) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%);
+  }
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.016) 0 1px, transparent 1px 4px);
+  }
+  .circuit {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    opacity: .35;
+    pointer-events: none;
+  }
+  .circuit .pulse {
+    stroke-dasharray: 6 14;
+    animation: dashmove 6s linear infinite;
+  }
+  @keyframes dashmove { to { stroke-dashoffset: -200; } }
+
+  /* scattered decorative shapes */
+  .deco { position: fixed; z-index: -1; pointer-events: none; }
+  .ring { border: 2px solid rgba(138,92,255,.28); border-radius: 50%; }
+  .ring.r1 { width: 190px; height: 190px; top: 12%; left: 6%; box-shadow: 0 0 40px rgba(138,92,255,.12) inset; animation: spin 40s linear infinite; }
+  .ring.r2 { width: 90px; height: 90px; top: 64%; right: 8%; border-color: rgba(59,123,255,.3); animation: spin 28s linear infinite reverse; }
+  .ring.r3 { width: 46px; height: 46px; top: 30%; right: 16%; border-color: rgba(53,224,255,.4); animation: pulse 4s ease-in-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%,100% { opacity: .5; transform: scale(1); } 50% { opacity: 1; transform: scale(1.15); } }
+  .hex {
+    width: 120px; height: 104px;
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    outline: 2px solid rgba(59,123,255,.35);
+    background: rgba(59,123,255,.05);
+    animation: bob 9s ease-in-out infinite;
+  }
+  .hex.h1 { top: 8%; right: 20%; }
+  .hex.h2 { bottom: 14%; left: 12%; outline-color: rgba(53,224,255,.3); background: rgba(53,224,255,.05); animation-delay: -4s; }
+  @keyframes bob { 0%,100% { transform: translateY(0) rotate(10deg); } 50% { transform: translateY(-16px) rotate(14deg); } }
+  .plus {
+    width: 26px; height: 26px;
+    background:
+      linear-gradient(var(--c, rgba(154,164,199,.5)), var(--c, rgba(154,164,199,.5))) center/100% 3px no-repeat,
+      linear-gradient(var(--c, rgba(154,164,199,.5)), var(--c, rgba(154,164,199,.5))) center/3px 100% no-repeat;
+    animation: pulse 5s ease-in-out infinite;
+  }
+  .plus.p1 { top: 22%; left: 22%; --c: rgba(59,123,255,.55); }
+  .plus.p2 { top: 55%; left: 5%; --c: rgba(53,224,255,.5); animation-delay: -1.5s; }
+  .plus.p3 { top: 40%; right: 5%; --c: rgba(53,224,255,.45); animation-delay: -3s; }
+  .plus.p4 { bottom: 26%; right: 24%; --c: rgba(59,123,255,.5); animation-delay: -2s; }
+  .orb { border-radius: 50%; filter: blur(2px); animation: orbmove 8s ease-in-out infinite; }
+  .orb.o1 { width: 14px; height: 14px; background: var(--blue); top: 18%; right: 30%; box-shadow: 0 0 22px var(--blue); }
+  .orb.o2 { width: 10px; height: 10px; background: var(--red); bottom: 30%; left: 26%; box-shadow: 0 0 18px var(--red); animation-delay: -3s; }
+  .orb.o3 { width: 8px; height: 8px; background: var(--green); top: 48%; left: 14%; box-shadow: 0 0 14px var(--green); animation-delay: -5s; }
+  @keyframes orbmove { 0%,100% { transform: translate(0,0); } 50% { transform: translate(14px,-22px); } }
+
+  /* ghost controllers: PS4 pad left, PS5 pad right */
+  .ghost {
+    position: fixed;
+    width: 30vmin;
+    opacity: .07;
+    z-index: -1;
+    pointer-events: none;
+    animation: drift 16s ease-in-out infinite;
+  }
+  .ghost.g1 { top: 4%;  left: 3%;  transform: rotate(-18deg); }
+  .ghost.g2 { top: 6%; right: 4%;  transform: rotate(14deg); animation-delay: -4s; }
+  .ghost.g3 { bottom: 6%; left: 7%;  transform: rotate(10deg); animation-delay: -8s; }
+  .ghost.g4 { bottom: 10%; right: 6%; transform: rotate(-12deg); animation-delay: -12s; }
+  @keyframes drift {
+    0%,100% { margin-top: 0; }
+    50% { margin-top: -3vmin; }
+  }
+
+  .glyphs {
+    position: fixed;
+    inset: 0 0 auto 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 3.5vh 4.5vw;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .glyphs span {
+    font-size: clamp(18px, 2.6vw, 30px);
+    color: rgba(154,164,199,.35);
+    letter-spacing: .4em;
+  }
+  .glyphs .b { color: rgba(59,123,255,.45); }
+  .glyphs .r { color: rgba(53,224,255,.45); }
+
+  /* ---------- hero ---------- */
+  .hero {
+    min-height: 100vh;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 6vw;
+  }
+  .hero .controller {
+    position: absolute;
+    left: 50%;
+    top: 54%;
+    width: min(62vw, 660px);
+    transform: translate(-50%, -50%);
+    opacity: .85;
+    filter: drop-shadow(0 30px 80px rgba(59,123,255,.35));
+    z-index: -1;
+    animation: herofloat 7s ease-in-out infinite;
+  }
+  @keyframes herofloat {
+    0%,100% { transform: translate(-50%, -50%); }
+    50% { transform: translate(-50%, calc(-50% - 14px)); }
+  }
+  .hero .sidepad {
+    position: absolute;
+    width: min(24vw, 220px);
+    opacity: .5;
+    z-index: -1;
+    filter: drop-shadow(0 18px 50px rgba(53,224,255,.28));
+    animation: sidefloat 9s ease-in-out infinite;
+  }
+  .hero .sidepad.left { left: 4%; bottom: 10%; }
+  .hero .sidepad.right { right: 4%; top: 12%; animation-delay: -4.5s; }
+  @keyframes sidefloat {
+    0%,100% { transform: translateY(0) rotate(-6deg); }
+    50% { transform: translateY(-18px) rotate(4deg); }
+  }
+  .brackets {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(88vw, 980px);
+    height: min(64vh, 560px);
+    transform: translate(-50%, -50%);
+    z-index: -1;
+  }
+  .brackets i {
+    position: absolute;
+    width: 44px; height: 44px;
+    border: 3px solid rgba(59,123,255,.55);
+  }
+  .brackets i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+  .brackets i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-color: rgba(53,224,255,.55); }
+  .brackets i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-color: rgba(53,224,255,.55); }
+  .brackets i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+
+  .brand::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(92vw, 900px);
+    height: 62vh;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse at center, rgba(11,14,26,.85), rgba(11,14,26,.42) 55%, transparent 75%);
+    z-index: -1;
+  }
+  .brand .name {
+    font-size: clamp(58px, 11.5vw, 150px);
+    font-weight: 800;
+    letter-spacing: .06em;
+    line-height: 1;
+    background: linear-gradient(100deg, #ffffff 15%, #b9c8ff 38%, #6f8dff 50%, #a5f3fc 62%, #ffffff 85%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 60px rgba(59,123,255,.25);
+    animation: shine 7s ease-in-out infinite;
+  }
+  @keyframes shine {
+    0%,100% { background-position: 0% 0; }
+    50% { background-position: 100% 0; }
+  }
+  .brand .line {
+    margin: 1.5rem auto 0;
+    width: min(420px, 60vw);
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--blue), var(--red), transparent);
+    background-size: 200% 100%;
+    border-radius: 2px;
+    animation: linesweep 4s linear infinite;
+  }
+  @keyframes linesweep {
+    0% { background-position: 0% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .brand .tag {
+    margin-top: 1rem;
+    font-size: clamp(14px, 2vw, 20px);
+    color: var(--muted);
+    letter-spacing: .34em;
+    white-space: nowrap;
+  }
+  .scrolldown {
+    position: absolute;
+    bottom: 4vh;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: .3em;
+    text-decoration: none;
+    animation: bob2 2.2s ease-in-out infinite;
+  }
+  @keyframes bob2 { 0%,100% { transform: translate(-50%,0); } 50% { transform: translate(-50%,8px); } }
+  .scrolldown::after {
+    content: "";
+    display: block;
+    margin: 10px auto 0;
+    width: 1px; height: 34px;
+    background: linear-gradient(180deg, var(--blue), transparent);
+  }
+
+  /* ---------- firmware menu ---------- */
+  .menu {
+    position: relative;
+    padding: 12vh 6vw 14vh;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .menu::before, .contact::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgba(7,12,24,.90), rgba(7,12,24,.94));
+    backdrop-filter: blur(3px);
+    z-index: -1;
+  }
+  .menu h2 {
+    text-align: center;
+    font-size: clamp(24px, 4vw, 40px);
+    letter-spacing: .22em;
+    font-weight: 700;
+  }
+  .menu h2 .accent-b { color: var(--blue); }
+  .menu h2 .accent-r { color: var(--red); }
+  .menu .sub {
+    text-align: center;
+    color: var(--muted);
+    margin-top: .8rem;
+    font-size: 14px;
+    letter-spacing: .12em;
+  }
+  .allfw {
+    margin-top: 3.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    text-decoration: none;
+    color: var(--text);
+    padding: 20px 26px;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    background:
+      linear-gradient(160deg, rgba(35,44,77,.7), rgba(18,23,43,.9)) padding-box,
+      linear-gradient(90deg, var(--blue), var(--red)) border-box;
+    background-size: 100% 100%, 220% 100%;
+    animation: borderflow 5s linear infinite;
+  }
+  @keyframes borderflow {
+    0%,100% { background-position: 0% 0, 0% 0; }
+    50% { background-position: 0% 0, 100% 0; }
+  }
+  .allfw .t1 {
+    font-size: clamp(17px, 2.4vw, 24px);
+    font-weight: 800;
+    letter-spacing: .14em;
+  }
+  .allfw .t1 small {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .24em;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .allfw .t2 {
+    font-size: 12px;
+    letter-spacing: .3em;
+    color: var(--blue);
+    white-space: nowrap;
+  }
+  .cards {
+    margin-top: 2.4rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 22px;
+  }
+  .card {
+    position: relative;
+    display: block;
+    text-decoration: none;
+    color: var(--text);
+    background: linear-gradient(160deg, rgba(35,44,77,.55), rgba(18,23,43,.85));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 26px 22px 22px;
+    overflow: hidden;
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+    animation: cardfloat 8s ease-in-out infinite;
+  }
+  .card:nth-child(2) { animation-delay: -2s; }
+  .card:nth-child(3) { animation-delay: -4s; }
+  .card:nth-child(4) { animation-delay: -6s; }
+  @keyframes cardfloat { 0%,100% { margin-top: 0; } 50% { margin-top: -8px; } }
+  .card:hover {
+    transform: translateY(-4px);
+    border-color: var(--blue);
+    box-shadow: 0 14px 44px rgba(59,123,255,.22);
+  }
+  .card:nth-child(even):hover {
+    border-color: var(--red);
+    box-shadow: 0 14px 44px rgba(53,224,255,.22);
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    top: -40px; right: -40px;
+    width: 110px; height: 110px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(59,123,255,.25), transparent 70%);
+  }
+  .card:nth-child(even)::before {
+    background: radial-gradient(circle, rgba(53,224,255,.22), transparent 70%);
+  }
+  .card .fw {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: .06em;
+  }
+  .card .fw small {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .28em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .card .mini { margin-top: 16px; width: 100%; opacity: .55; }
+  .card .go {
+    margin-top: 14px;
+    font-size: 11px;
+    letter-spacing: .3em;
+    color: var(--blue);
+  }
+  .card:nth-child(even) .go { color: var(--red); }
+  .menu .note {
+    margin-top: 3rem;
+    text-align: center;
+    font-size: 11px;
+    letter-spacing: .3em;
+    color: rgba(154,164,199,.55);
+  }
+
+  /* ---------- contact ---------- */
+  .contact {
+    position: relative;
+    padding: 6vh 6vw 12vh;
+    max-width: 1100px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .contact h2 {
+    font-size: clamp(24px, 4vw, 40px);
+    letter-spacing: .08em;
+    font-weight: 700;
+  }
+  .contact h2 .accent-b { color: var(--blue); }
+  .contact h2 .accent-r { color: var(--red); }
+  .contact .services {
+    margin-top: 1.2rem;
+    color: var(--text);
+    font-size: clamp(14px, 2vw, 18px);
+  }
+  .contact .info {
+    margin-top: 1.8rem;
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .contact .pill {
+    text-decoration: none;
+    color: var(--text);
+    font-size: clamp(16px, 2.4vw, 22px);
+    font-weight: 700;
+    letter-spacing: .12em;
+    padding: 12px 26px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background:
+      linear-gradient(160deg, rgba(35,44,77,.7), rgba(18,23,43,.9)) padding-box,
+      linear-gradient(90deg, var(--blue), var(--red)) border-box;
+    direction: ltr;
+  }
+  .contact .addr { margin-top: 1.4rem; color: var(--muted); font-size: 15px; }
+  .contact .badge {
+    margin-top: 1rem;
+    display: inline-block;
+    font-size: 12px;
+    letter-spacing: .08em;
+    color: var(--green);
+    border: 1px solid rgba(73,230,164,.35);
+    border-radius: 999px;
+    padding: 8px 18px;
+  }
+
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 26px 6vw;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: .24em;
+  }
+  footer .fg { letter-spacing: .4em; }
+
+  @media (max-width: 640px) {
+    .scene {
+      background:
+        linear-gradient(rgba(7,12,24,.45), rgba(7,12,24,.70)),
+        var(--bg);
+    }
+    .hero {
+      min-height: 0;
+      height: calc(66.79vw + 72px);
+      padding: 0;
+      justify-content: flex-end;
+      background:
+        linear-gradient(rgba(7,12,24,.12), rgba(7,12,24,.30)),
+        url("bg.jpg") top center / 100% auto no-repeat;
+    }
+    .hero .scrolldown { bottom: 14px; }
+    .menu { padding: 5vh 5vw 5vh; }
+    .contact { padding: 4vh 5vw 6vh; }
+    .hero .controller { top: 58%; width: 160vw; opacity: .38; }
+    .hero .sidepad { width: 30vw; opacity: .35; }
+    .ghost, .hex, .ring.r1 { display: none; }
+    .brand .tag { letter-spacing: .2em; }
+    .cards { grid-template-columns: 1fr 1fr; gap: 14px; }
+    .card { padding: 18px 14px 16px; }
+    .card .fw { font-size: 22px; }
+    .menu .note { font-size: 9px; letter-spacing: .18em; padding: 0 8vw; }
+    .allfw { flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 20px; }
+    .allfw .t1 { letter-spacing: .08em; }
+    .allfw .t1 small { letter-spacing: .16em; }
+    footer { flex-direction: column; gap: 10px; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="scene"></div>
+  <div class="grid"></div>
+  <div class="scanlines"></div>
+
+  <!-- circuit traces -->
+  <svg class="circuit" preserveAspectRatio="none" viewBox="0 0 1440 900">
+    <g fill="none" stroke="rgba(90,120,220,.35)" stroke-width="1.5">
+      <path d="M0 120 H300 L340 160 H560"/>
+      <path d="M1440 200 H1180 L1140 240 H900"/>
+      <path d="M0 760 H220 L260 720 H470"/>
+      <path d="M1440 690 H1230 L1190 730 H980"/>
+      <path d="M120 0 V140 L160 180 V320"/>
+      <path d="M1330 900 V760 L1290 720 V560"/>
+    </g>
+    <g fill="none" stroke="rgba(53,224,255,.5)" stroke-width="2">
+      <path class="pulse" d="M0 120 H300 L340 160 H560"/>
+      <path class="pulse" d="M1440 690 H1230 L1190 730 H980"/>
+    </g>
+    <g fill="rgba(90,120,220,.55)">
+      <circle cx="300" cy="120" r="4"/><circle cx="560" cy="160" r="4"/>
+      <circle cx="1180" cy="200" r="4"/><circle cx="900" cy="240" r="4"/>
+      <circle cx="220" cy="760" r="4"/><circle cx="470" cy="720" r="4"/>
+      <circle cx="1230" cy="690" r="4"/><circle cx="980" cy="730" r="4"/>
+      <circle cx="120" cy="140" r="4"/><circle cx="160" cy="320" r="4"/>
+      <circle cx="1330" cy="760" r="4"/><circle cx="1290" cy="560" r="4"/>
+    </g>
+  </svg>
+
+  <!-- reusable original controller artwork -->
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="padBody" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#232a45"/>
+        <stop offset="1" stop-color="#12172b"/>
+      </linearGradient>
+      <linearGradient id="padEdge" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#3b7bff"/>
+        <stop offset="1" stop-color="#35e0ff"/>
+      </linearGradient>
+      <linearGradient id="pad5Body" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#3d4358"/>
+        <stop offset="1" stop-color="#1c2135"/>
+      </linearGradient>
+      <!-- PS4-style pad -->
+      <g id="gamepad">
+        <path d="M120 40
+                 C70 40 40 80 34 140
+                 C28 200 22 250 30 285
+                 C36 312 60 322 82 308
+                 C104 294 122 262 150 252
+                 C165 247 180 245 200 245
+                 C220 245 235 247 250 252
+                 C278 262 296 294 318 308
+                 C340 322 364 312 370 285
+                 C378 250 372 200 366 140
+                 C360 80 330 40 280 40
+                 C255 40 235 48 200 48
+                 C165 48 145 40 120 40 Z"
+              fill="url(#padBody)" stroke="url(#padEdge)" stroke-width="4"/>
+        <rect x="160" y="62" width="80" height="10" rx="5" fill="url(#padEdge)" opacity=".9"/>
+        <rect x="150" y="92" width="100" height="56" rx="10" fill="#1a2138" stroke="#2c3556" stroke-width="2"/>
+        <g fill="#2c3556">
+          <rect x="66" y="118" width="18" height="54" rx="5"/>
+          <rect x="48" y="136" width="54" height="18" rx="5"/>
+        </g>
+        <g stroke-width="4" fill="none">
+          <path d="M316 112 L328 134 L304 134 Z" stroke="#49e6a4"/>
+          <circle cx="338" cy="146" r="11" stroke="#35e0ff"/>
+          <path d="M288 140 L306 158 M306 140 L288 158" stroke="#5aa2ff"/>
+          <rect x="304" y="160" width="20" height="20" rx="3" stroke="#c98bff"/>
+        </g>
+        <g>
+          <circle cx="150" cy="196" r="24" fill="#1a2138" stroke="#2c3556" stroke-width="3"/>
+          <circle cx="150" cy="196" r="12" fill="#2c3556"/>
+          <circle cx="250" cy="196" r="24" fill="#1a2138" stroke="#2c3556" stroke-width="3"/>
+          <circle cx="250" cy="196" r="12" fill="#2c3556"/>
+        </g>
+        <path d="M96 34 C120 22 150 20 170 26" stroke="url(#padEdge)" stroke-width="6" fill="none" stroke-linecap="round" opacity=".7"/>
+        <path d="M304 34 C280 22 250 20 230 26" stroke="url(#padEdge)" stroke-width="6" fill="none" stroke-linecap="round" opacity=".7"/>
+      </g>
+      <!-- PS5-style pad: two-tone, angular shoulders, center light strip -->
+      <g id="gamepad5">
+        <path d="M110 50
+                 C60 60 38 110 36 170
+                 C34 230 30 268 44 292
+                 C56 312 82 310 98 292
+                 C114 274 128 250 156 240
+                 C170 235 185 233 200 233
+                 C215 233 230 235 244 240
+                 C272 250 286 274 302 292
+                 C318 310 344 312 356 292
+                 C370 268 366 230 364 170
+                 C362 110 340 60 290 50
+                 C262 44 238 56 200 56
+                 C162 56 138 44 110 50 Z"
+              fill="url(#pad5Body)" stroke="#e8ecff" stroke-width="4"/>
+        <path d="M110 50 C138 44 162 56 200 56 C238 56 262 44 290 50 L286 66 C258 60 236 70 200 70 C164 70 142 60 114 66 Z" fill="#e8ecff" opacity=".9"/>
+        <rect x="196" y="78" width="8" height="150" rx="4" fill="url(#padEdge)" opacity=".85"/>
+        <rect x="158" y="86" width="84" height="50" rx="9" fill="#141a30" stroke="#39415f" stroke-width="2"/>
+        <g fill="#39415f">
+          <rect x="70" y="126" width="16" height="50" rx="5"/>
+          <rect x="53" y="143" width="50" height="16" rx="5"/>
+        </g>
+        <g stroke-width="4" fill="none">
+          <path d="M312 118 L323 138 L301 138 Z" stroke="#49e6a4"/>
+          <circle cx="332" cy="150" r="10" stroke="#35e0ff"/>
+          <path d="M286 144 L302 160 M302 144 L286 160" stroke="#5aa2ff"/>
+          <rect x="300" y="164" width="18" height="18" rx="3" stroke="#c98bff"/>
+        </g>
+        <g>
+          <circle cx="152" cy="192" r="22" fill="#141a30" stroke="#39415f" stroke-width="3"/>
+          <circle cx="152" cy="192" r="11" fill="#39415f"/>
+          <circle cx="248" cy="192" r="22" fill="#141a30" stroke="#39415f" stroke-width="3"/>
+          <circle cx="248" cy="192" r="11" fill="#39415f"/>
+        </g>
+      </g>
+    </defs>
+  </svg>
+
+  <svg class="ghost g1" viewBox="0 0 400 340"><use href="#gamepad"/></svg>
+  <svg class="ghost g2" viewBox="0 0 400 340"><use href="#gamepad5"/></svg>
+  <svg class="ghost g3" viewBox="0 0 400 340"><use href="#gamepad5"/></svg>
+  <svg class="ghost g4" viewBox="0 0 400 340"><use href="#gamepad"/></svg>
+
+  <div class="deco ring r1"></div>
+  <div class="deco ring r2"></div>
+  <div class="deco ring r3"></div>
+  <div class="deco hex h1"></div>
+  <div class="deco hex h2"></div>
+  <div class="deco plus p1"></div>
+  <div class="deco plus p2"></div>
+  <div class="deco plus p3"></div>
+  <div class="deco plus p4"></div>
+  <div class="deco orb o1"></div>
+  <div class="deco orb o2"></div>
+  <div class="deco orb o3"></div>
+
+  <div class="glyphs">
+    <span class="b">△ ○ ✕ □</span>
+    <span class="r">□ ✕ ○ △</span>
+  </div>
+
+  <section class="hero">
+    <!-- poster artwork supplies the shop name and tagline; overlay pads and duplicate title hidden -->
+    <div class="brackets"><i></i><i></i><i></i><i></i></div>
+    <a class="scrolldown" href="#menu">SCROLL</a>
+  </section>
+
+  <section class="menu" id="menu">
+    <h2><span class="accent-b">SELECT</span> <span class="accent-r">FIRMWARE</span></h2>
+    <p class="sub">CHOOSE YOUR PS4 SYSTEM VERSION</p>
+    <div class="cards">
+      <a class="allfw" href="http://webkitty.arabpixel.net/" style="grid-column: 1 / -1; margin-top: 0;">
+        <span class="t1">GOLDHEN MULTI FW<small>AUTO-DETECT • 4.50–14.02 PER MAINTAINER • LISTS GoldHEN v2.4b18.14 — NOT CONSOLE-TESTED</small></span>
+        <span class="t2">OPEN →</span>
+      </a>
+      <a class="card" href="https://gamerhack.github.io/505/index.html">
+        <div class="fw"><small>FW v2.5</small>5.05</div>
+        <svg class="mini" viewBox="0 0 400 340" height="70"><use href="#gamepad"/></svg>
+        <div class="go">OPEN →</div>
+      </a>
+      <a class="card" href="https://gamerhack.github.io/672goldhen/index.html">
+        <div class="fw"><small>FW GOLDHEN</small>6.72</div>
+        <svg class="mini" viewBox="0 0 400 340" height="70"><use href="#gamepad5"/></svg>
+        <div class="go">OPEN →</div>
+      </a>
+      <a class="card" href="https://gamerhack.github.io/672/index.html">
+        <div class="fw"><small>FW v3.0</small>6.72</div>
+        <svg class="mini" viewBox="0 0 400 340" height="70"><use href="#gamepad"/></svg>
+        <div class="go">OPEN →</div>
+      </a>
+      <a class="card" href="https://gamerhack.github.io/900goldhen/index.html">
+        <div class="fw"><small>FW GOLDHEN</small>9.00</div>
+        <svg class="mini" viewBox="0 0 400 340" height="70"><use href="#gamepad5"/></svg>
+        <div class="go">OPEN →</div>
+      </a>
+      <a class="card" href="https://gamerhack.github.io/900v3/index.html">
+        <div class="fw"><small>FW v3.0</small>9.00</div>
+        <svg class="mini" viewBox="0 0 400 340" height="70"><use href="#gamepad"/></svg>
+        <div class="go">OPEN →</div>
+      </a>
+      <a class="card" href="https://gamerhack.github.io/restore/index.html">
+        <div class="fw"><small>HOST</small>RESTORE</div>
+        <svg class="mini" viewBox="0 0 400 340" height="70"><use href="#gamepad5"/></svg>
+        <div class="go">OPEN →</div>
+      </a>
+    </div>
+    <p class="note">FW BUTTONS OPEN THE ORIGINAL GAMERHACK PAGES • MULTI FW OPENS WEBKITTY • ALL LIST GoldHEN v2.4b18.14 — NOT TESTED ON CONSOLE BY US</p>
+  </section>
+
+  <section class="contact" id="contact" dir="rtl">
+    <h2><span class="accent-b">صيانة أجهزة</span> <span class="accent-r">بلايستيشن</span></h2>
+    <p class="services">صيانة • تنظيف • تغيير معجون حراري • بيع شراء و استبدال أجهزة • تنزيل الألعاب</p>
+    <div class="info">
+      <a class="pill" href="tel:01022354087">01022354087</a>
+      <a class="pill" href="tel:01157388682">01157388682</a>
+    </div>
+    <p class="addr">مدينة السنبلاوين بجوار مسجد الأوقاف</p>
+    <p class="badge">ضمان على الصيانة • قطع غيار أصلية • خدمة سريعة</p>
+  </section>
+
+  <footer>
+    <span>JOYSTICK</span>
+    <span class="fg">△ ○ ✕ □</span>
+  </footer>
+
+</body>
+</html>
